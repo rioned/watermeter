@@ -1,0 +1,15 @@
+[Unit]
+Description=Water Meter Level Bridge (Legacy — Tuya ME201W -> MQTT plaintext)
+After=network-online.target mosquitto.service
+Wants=network-online.target
+
+[Service]
+# Reads the Tuya ME201W level sensor over LAN and publishes to watermeter/level.
+ExecStart=/home/kali/watermeter-legacy/level/venv/bin/python /home/kali/watermeter-legacy/level/level_bridge.py --broker 127.0.0.1 --port 1883 --interval 15
+WorkingDirectory=/home/kali/watermeter-legacy/level
+Restart=always
+RestartSec=5
+User=kali
+
+[Install]
+WantedBy=multi-user.target

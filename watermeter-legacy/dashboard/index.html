@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Water Meter Dashboard (Legacy)</title>
+<style>
+:root{--bg:#0f1419;--card:#1a2230;--line:#263042;--text:#e6edf3;--muted:#8b98a5;--accent:#06b6d4}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);padding:20px}
+h1{font-size:20px;font-weight:600;margin:0 0 4px}
+.legacy-badge{display:inline-block;background:#ef444433;color:#ef4444;font-size:10px;padding:2px 8px;border-radius:4px;margin-left:8px;vertical-align:middle;border:1px solid #ef444455}
+.status{font-size:13px;color:var(--muted);margin-bottom:20px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ef4444;margin-right:6px;vertical-align:middle}
+.dot.on{background:#10b981}
+.section-title{font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin:6px 0 10px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:20px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.tile .label{font-size:12px;color:var(--muted)}
+.tile .value{font-size:26px;font-weight:600;margin-top:4px}
+.tile .unit{font-size:13px;color:var(--muted);font-weight:400}
+.charts{display:grid;grid-template-columns:1fr;gap:18px;margin-bottom:20px}
+@media(min-width:760px){.charts{grid-template-columns:1fr 1fr}}
+.chartcard{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.chartcard h2{font-size:14px;font-weight:500;color:var(--muted);margin:0 0 10px}
+.warn{background:#ef444411;border:1px solid #ef444433;border-radius:8px;padding:10px 14px;font-size:12px;color:#ef4444;margin-bottom:16px}
+/* Tank level widget */
+.levelwrap{display:grid;grid-template-columns:120px 1fr;gap:18px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:20px}
+.tank{position:relative;width:90px;height:150px;border:3px solid var(--line);border-radius:10px;margin:0 auto;overflow:hidden;background:#0c1119}
+.tank .fill{position:absolute;left:0;bottom:0;width:100%;height:0%;background:linear-gradient(180deg,#22d3ee,#0891b2);transition:height .6s ease}
+.tank .pct{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;text-shadow:0 1px 3px #000}
+.lvl-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px}
+.lvl-meta .label{font-size:12px;color:var(--muted)}
+.lvl-meta .value{font-size:22px;font-weight:600;margin-top:2px}
+.lvl-meta .unit{font-size:12px;color:var(--muted);font-weight:400}
+.badge{display:inline-block;font-size:11px;padding:2px 8px;border-radius:6px;border:1px solid}
+.badge.ok{color:#10b981;border-color:#10b98155;background:#10b98111}
+.badge.bad{color:#ef4444;border-color:#ef444455;background:#ef444411}
+.badge.off{color:#8b98a5;border-color:#8b98a555;background:#8b98a511}
+</style>
+</head>
+<body>
+<h1>Water Meter<span class="legacy-badge">LEGACY</span></h1>
+<div class="warn">⚠ Plaintext mode — no encryption. For local/LAN use only.</div>
+<div class="status"><span id="dot" class="dot"></span><span id="statusText">connecting…</span></div>
+
+<!-- ===== FLOW + TEMPERATURE (ESP8266 -> watermeter/data) ===== -->
+<div class="section-title">Flow &amp; Temperature</div>
+<div class="tiles">
+<div class="tile"><div class="label">Pulses</div><div class="value"><span id="pulses">--</span> <span class="unit">cnt</span></div></div>
+<div class="tile"><div class="label">Flow rate</div><div class="value"><span id="flow">--</span> <span class="unit">L/min</span></div></div>
+<div class="tile"><div class="label">Total volume</div><div class="value"><span id="total">--</span> <span class="unit">L</span></div></div>
+<div class="tile"><div class="label">Temperature</div><div class="value"><span id="temp">--</span> <span class="unit">°C</span></div></div>
+<div class="tile"><div class="label">NTC</div><div class="value"><span id="ntc_ohm">--</span> <span class="unit">&Omega;</span></div></div>
+<div class="tile"><div class="label">ADC raw</div><div class="value"><span id="adc_raw">--</span> <span class="unit">cnt</span></div></div>
+</div>
+
+<!-- ===== TANK LEVEL (Tuya ME201W -> watermeter/level) ===== -->
+<div class="section-title">Tank Level <span id="lvlBadge" class="badge off">offline</span></div>
+<div class="levelwrap">
+  <div class="tank"><div id="tankFill" class="fill"></div><div id="tankPct" class="pct">--%</div></div>
+  <div class="lvl-meta">
+    <div><div class="label">Level</div><div class="value"><span id="lvl">--</span> <span class="unit">%</span></div></div>
+    <div><div class="label">Depth</div><div class="value"><span id="lvlDepth">--</span> <span class="unit">cm</span></div></div>
+    <div><div class="label">Battery</div><div class="value"><span id="lvlBatt">--</span> <span class="unit">%</span></div></div>
+    <div><div class="label">Sensor temp</div><div class="value"><span id="lvlTemp">--</span> <span class="unit">°C</span></div></div>
+    <div><div class="label">State</div><div class="value" style="font-size:16px"><span id="lvlState">--</span></div></div>
+  </div>
+</div>
+
+<div class="charts">
+<div class="chartcard"><h2>Flow rate (L/min)</h2><canvas id="flowChart" height="180"></canvas></div>
+<div class="chartcard"><h2>Temperature (°C)</h2><canvas id="tempChart" height="180"></canvas></div>
+<div class="chartcard"><h2>Tank level (%)</h2><canvas id="levelChart" height="180"></canvas></div>
+</div>
+
+<script src="lib/chart.min.js"></script>
+<script src="lib/mqtt.min.js"></script>
+<script>
+const MAX_POINTS = 60;
+const labels = [];        // shared time axis for flow + temp
+const levelLabels = [];   // level has its own (slower) cadence
+function mkChart(id,color,axisLabels){
+  return new Chart(document.getElementById(id),{
+    type:'line',
+    data:{labels:axisLabels,datasets:[{data:[],borderColor:color,backgroundColor:color+'22',borderWidth:2,tension:0.3,pointRadius:0,fill:true}]},
+    options:{animation:false,responsive:true,plugins:{legend:{display:false}},
+      scales:{x:{ticks:{color:'#8b98a5',maxTicksLimit:6},grid:{color:'#26304255'}},
+              y:{ticks:{color:'#8b98a5'},grid:{color:'#26304255'},beginAtZero:true}}}
+  });
+}
+const flowChart = mkChart('flowChart','#3b82f6',labels);
+const tempChart = mkChart('tempChart','#f59e0b',labels);
+const levelChart = mkChart('levelChart','#06b6d4',levelLabels);
+function pushChart(chart,axisLabels,val,stamp){
+  if(stamp!==undefined){ axisLabels.push(stamp); if(axisLabels.length>MAX_POINTS) axisLabels.shift(); }
+  chart.data.datasets[0].data.push(val);
+  if(chart.data.datasets[0].data.length>MAX_POINTS) chart.data.datasets[0].data.shift();
+  chart.update();
+}
+const dot=document.getElementById('dot'), statusText=document.getElementById('statusText');
+const WS_PORT = new URLSearchParams(location.search).get('ws') || '9003';
+const url = `ws://${location.hostname}:${WS_PORT}`;
+const client = mqtt.connect(url);
+client.on('connect',()=>{ dot.classList.add('on'); statusText.textContent='connected — '+url;
+  client.subscribe('watermeter/data'); client.subscribe('watermeter/level'); });
+client.on('reconnect',()=>{ statusText.textContent='reconnecting…'; });
+client.on('close',()=>{ dot.classList.remove('on'); statusText.textContent='disconnected'; });
+client.on('error',(e)=>{ statusText.textContent='error: '+e.message; });
+
+function setText(id,v){ document.getElementById(id).textContent = v; }
+
+function handleData(d){
+  setText('pulses', d.pulses!=null ? d.pulses : '--');
+  setText('flow',   d.flow!=null   ? d.flow.toFixed(2) : '--');
+  setText('total',  d.total!=null  ? d.total.toFixed(3) : '--');
+  const tempErr = d.temp<=-127 || d.temp>=127;
+  setText('temp',   (d.temp!=null && !tempErr) ? d.temp.toFixed(1) : 'err');
+  setText('ntc_ohm', d.ntc_ohm!=null ? d.ntc_ohm : '--');
+  setText('adc_raw', d.adc_raw!=null ? d.adc_raw : '--');
+  const t=new Date().toLocaleTimeString();
+  pushChart(flowChart, labels, d.flow, t);
+  pushChart(tempChart, labels, tempErr ? null : d.temp);
+}
+
+function handleLevel(d){
+  const badge=document.getElementById('lvlBadge');
+  if(!d || d.online===false){
+    badge.className='badge off'; badge.textContent='offline';
+    setText('lvlState', d && d.error ? 'asleep / unreachable' : 'offline');
+    return;
+  }
+  if(d.fault){ badge.className='badge bad'; badge.textContent='fault'; }
+  else { badge.className='badge ok'; badge.textContent='online'; }
+
+  const lvl = d.level;
+  setText('lvl', lvl!=null ? lvl.toFixed(1) : '--');
+  setText('lvlDepth', d.depth!=null ? d.depth : '--');
+  setText('lvlBatt', d.battery!=null ? d.battery : '--');
+  setText('lvlTemp', d.temp!=null ? d.temp.toFixed(1) : '--');
+  setText('lvlState', d.state!=null ? d.state : '--');
+
+  const pct = (lvl!=null) ? Math.max(0,Math.min(100,lvl)) : 0;
+  document.getElementById('tankFill').style.height = pct+'%';
+  setText('tankPct', lvl!=null ? Math.round(pct)+'%' : '--%');
+
+  if(lvl!=null){
+    const t=new Date().toLocaleTimeString();
+    pushChart(levelChart, levelLabels, lvl, t);
+  }
+}
+
+client.on('message',(topic,msg)=>{
+  let d; try{ d=JSON.parse(msg.toString()); }catch(e){ return; }
+  if(topic==='watermeter/level') handleLevel(d);
+  else handleData(d);
+});
+</script>
+</body>
+</html>

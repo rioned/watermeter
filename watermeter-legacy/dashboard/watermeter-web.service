@@ -1,0 +1,11 @@
+[Unit]
+Description=Water Meter Dashboard (Legacy — HTTP plaintext)
+After=network-online.target mosquitto.service
+
+[Service]
+ExecStart=/usr/bin/python3 -m http.server 8080 --directory /home/kali/watermeter-web
+Restart=always
+User=kali
+
+[Install]
+WantedBy=multi-user.target
